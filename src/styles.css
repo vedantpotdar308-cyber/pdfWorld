@@ -2031,6 +2031,21 @@ button:disabled {
   .hide-xs {
     display: none !important;
   }
+  .topbar-left, .topbar-right {
+    gap: 5px;
+  }
+  .topbar .mode-tab {
+    padding: 5px 7px;
+    font-size: 11.5px;
+    gap: 3px;
+  }
+  .topbar .mode-tab svg {
+    width: 13px;
+    height: 13px;
+  }
+  .topbar .brand-btn {
+    padding: 4px;
+  }
   .welcome-screen {
     justify-content: flex-start;
     padding: 20px 14px calc(28px + env(safe-area-inset-bottom));
@@ -2111,3 +2126,9 @@ button:disabled {
 }
 
 
+
+@media (max-width: 440px) {
+  .topbar:has(.topbar-center) .brand-name {
+    display: none;
+  }
+}
