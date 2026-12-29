@@ -23,6 +23,8 @@ import { showTranslateModal, showConvertModal } from './extraModals.js';
 import { uid, clamp, parsePageRange, downloadBytes, escapeHtml } from './utils.js';
 
 // ================= Application State =================
+const isMobileViewport = () => window.innerWidth <= 960;
+
 const state = {
   mode: 'editor', // 'editor' | 'organize'
   docName: t('defaultDocName'),
@@ -31,15 +33,69 @@ const state = {
   selectedIds: new Set(),
   lastSelectedIdx: null,
   tool: 'select',
-  zoom: 1,
+  zoom: isMobileViewport() ? 0.56 : 1,
   density: 'med',
-  sidebarOpen: true,
+  sidebarOpen: !isMobileViewport(),
+  inspectorOpen: !isMobileViewport(),
+  mobileMenuOpen: false,
+  installPrompt: null,
+  isInstalled: window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true,
   theme: localStorage.getItem('pdfworld_theme') || 'light',
   history: [],
   future: [],
 };
 
 document.documentElement.setAttribute('data-theme', state.theme);
+
+function calcFitZoom() {
+  const w = window.innerWidth;
+  if (w <= 640) return clamp((w - 28) / 680, 0.36, 0.9);
+  if (w <= 960) return clamp((w - 48) / 680, 0.55, 1.15);
+  const vp = document.getElementById('canvas-viewport');
+  const availW = Math.max(300, (vp?.clientWidth || 760) - 64);
+  return clamp(availW / 680, 0.5, 1.35);
+}
+
+// Register Service Worker for Chrome/Android/Desktop installability & offline caching
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    const swUrl = new URL('sw.js', document.baseURI).href;
+    navigator.serviceWorker.register(swUrl).catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  state.installPrompt = e;
+  renderInstallTriggers();
+});
+
+window.addEventListener('appinstalled', () => {
+  state.installPrompt = null;
+  state.isInstalled = true;
+  renderInstallTriggers();
+  toast(t('appInstalledToast'), 'ok');
+});
+
+async function triggerInstallApp() {
+  if (state.installPrompt) {
+    state.installPrompt.prompt();
+    const { outcome } = await state.installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      state.installPrompt = null;
+      renderInstallTriggers();
+    }
+    return;
+  }
+  toast(t('installHintIos'), 'info');
+}
+
+function renderInstallTriggers() {
+  document.querySelectorAll('.js-install-btn').forEach((btn) => {
+    btn.style.display = state.isInstalled ? 'none' : 'inline-flex';
+    btn.classList.toggle('install-ready', !!state.installPrompt);
+  });
+}
 
 let sidebarList = null;
 let orgGrid = null;
@@ -178,6 +234,7 @@ async function openFiles(fileList, append = false) {
       state.selectedIds.clear();
       state.pages = newDescs;
       state.activeIndex = 0;
+      state.zoom = calcFitZoom();
       state.docName = firstName.replace(/\.[^.]+$/, '') + '.pdf';
       renderApp();
     } else {
@@ -204,6 +261,7 @@ async function openSamplePdf() {
     state.selectedIds.clear();
     state.pages = loaded.descriptors;
     state.activeIndex = 0;
+    state.zoom = calcFitZoom();
     state.docName = 'PDF-World-Sample.pdf';
     state.mode = 'editor';
     state.tool = 'textEdit';
@@ -489,7 +547,7 @@ function renderHeader() {
         ${hasDoc ? `
           <div class="doc-divider hide-sm"></div>
           <input type="text" class="doc-title-input hide-sm" id="doc-name-input" value="${escapeHtml(state.docName)}" aria-label="Document name" />
-          <span class="page-pill" id="header-page-pill">${t('pagesCount', { n: state.pages.length })}</span>
+          <span class="page-pill hide-xs" id="header-page-pill">${t('pagesCount', { n: state.pages.length })}</span>
         ` : ''}
       </div>
 
@@ -507,21 +565,35 @@ function renderHeader() {
       ` : ''}
 
       <div class="topbar-right">
-        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-translate" title="${t('translate')}">${icons.languages(15)}<span>${t('translate')}</span></button>
-        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-convert" title="${t('convert')}">${icons.convert(15)}<span>${t('convert')}</span></button>
-        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-merge" title="${t('merge')}">${icons.merge(15)}<span>${t('merge')}</span></button>
-        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-compress" title="${t('compress')}">${icons.compress(15)}<span>${t('compress')}</span></button>
-        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-resize" title="${t('resize')}">${icons.resize(15)}<span>${t('resize')}</span></button>
-        <div class="doc-divider hide-sm"></div>
-        <button type="button" class="lang-btn" id="hdr-lang" title="Switch language">${getLang() === 'hi' ? 'EN' : 'हि'}</button>
-        <button type="button" class="btn btn-icon btn-ghost" id="hdr-theme" title="Theme">${state.theme === 'dark' ? icons.sun(16) : icons.moon(16)}</button>
+        <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-translate" title="${t('translate')}">${icons.languages(15)}<span>${t('translate')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-convert" title="${t('convert')}">${icons.convert(15)}<span>${t('convert')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-merge" title="${t('merge')}">${icons.merge(15)}<span>${t('merge')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-compress" title="${t('compress')}">${icons.compress(15)}<span>${t('compress')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-resize" title="${t('resize')}">${icons.resize(15)}<span>${t('resize')}</span></button>
+        <button type="button" class="btn btn-sm btn-subtle desktop-tool-btn js-install-btn" id="hdr-install" style="display:${state.isInstalled ? 'none' : 'inline-flex'};" title="${t('installApp')}">${icons.install(15)}<span>${t('installShort')}</span></button>
+        <div class="doc-divider desktop-tool-btn"></div>
+        <button type="button" class="lang-btn desktop-tool-btn" id="hdr-lang" title="Switch language">${getLang() === 'hi' ? 'EN' : 'हि'}</button>
+        <button type="button" class="btn btn-icon btn-ghost desktop-tool-btn" id="hdr-theme" title="Theme">${state.theme === 'dark' ? icons.sun(16) : icons.moon(16)}</button>
+        <button type="button" class="btn btn-icon btn-subtle mobile-menu-btn" id="hdr-mobile-menu" title="${t('toolsMenu')}" aria-expanded="${state.mobileMenuOpen}">${icons.menu(18)}</button>
         ${hasDoc ? `
           <button type="button" class="btn btn-primary" id="hdr-download">${icons.download(16)}<span class="hide-sm">${t('download')}</span></button>
         ` : `
-          <button type="button" class="btn btn-primary" id="hdr-open">${icons.upload(16)}<span>${t('openPdf')}</span></button>
+          <button type="button" class="btn btn-primary" id="hdr-open">${icons.upload(16)}<span class="hide-xs">${t('openPdf')}</span></button>
         `}
       </div>
     </header>
+    <div class="mobile-menu-panel${state.mobileMenuOpen ? ' open' : ''}" id="mobile-menu-panel">
+      <div class="mobile-menu-grid">
+        <button type="button" class="mobile-menu-item" id="mm-translate">${icons.languages(18)}<span>${t('translate')}</span></button>
+        <button type="button" class="mobile-menu-item" id="mm-convert">${icons.convert(18)}<span>${t('convert')}</span></button>
+        <button type="button" class="mobile-menu-item" id="mm-merge">${icons.merge(18)}<span>${t('merge')}</span></button>
+        <button type="button" class="mobile-menu-item" id="mm-compress">${icons.compress(18)}<span>${t('compress')}</span></button>
+        <button type="button" class="mobile-menu-item" id="mm-resize">${icons.resize(18)}<span>${t('resize')}</span></button>
+        <button type="button" class="mobile-menu-item js-install-btn" id="mm-install" style="display:${state.isInstalled ? 'none' : 'inline-flex'};">${icons.install(18)}<span>${t('installApp')}</span></button>
+        <button type="button" class="mobile-menu-item" id="mm-lang">${icons.edit(16)}<span>${getLang() === 'hi' ? 'English' : 'हिंदी'}</span></button>
+        <button type="button" class="mobile-menu-item" id="mm-theme">${state.theme === 'dark' ? icons.sun(18) : icons.moon(18)}<span>${state.theme === 'dark' ? 'Light' : 'Dark'}</span></button>
+      </div>
+    </div>
   `;
 }
 
@@ -541,6 +613,7 @@ function renderWelcome() {
           <div class="dropzone-actions">
             <button type="button" class="btn btn-primary btn-lg" id="wl-open">${icons.upload(18)} ${t('openPdf')}</button>
             <button type="button" class="btn btn-secondary btn-lg" id="wl-sample">${icons.sparkles(18)} ${t('samplePdf')}</button>
+            <button type="button" class="btn btn-subtle btn-lg js-install-btn" id="wl-install" style="display:${state.isInstalled ? 'none' : 'inline-flex'};">${icons.install(18)} ${t('installApp')}</button>
           </div>
         </div>
 
@@ -603,6 +676,7 @@ function renderEditorView() {
 
   return `
     <div class="workspace">
+      <div class="drawer-backdrop${isMobileViewport() && (state.sidebarOpen || state.inspectorOpen) ? ' open' : ''}" id="drawer-backdrop"></div>
       <aside class="sidebar${state.sidebarOpen ? '' : ' collapsed'}" id="ed-sidebar">
         <div class="sidebar-head">
           <div class="sidebar-jump">
@@ -620,7 +694,7 @@ function renderEditorView() {
       <main class="editor-main">
         <div class="tool-ribbon">
           <div class="tool-group">
-            <button type="button" class="btn btn-icon btn-ghost" id="btn-toggle-sb" title="Sidebar">${icons.sidebar(16)}</button>
+            <button type="button" class="btn btn-icon btn-ghost" id="btn-toggle-sb" title="Pages">${icons.sidebar(16)}</button>
             <div class="tool-sep"></div>
             ${toolBtn('select', icons.pointer, 'toolSelect')}
             ${toolBtn('textEdit', icons.textCursor, 'toolTextEdit')}
@@ -641,6 +715,7 @@ function renderEditorView() {
             <span class="zoom-readout" id="zoom-readout">${Math.round(state.zoom * 100)}%</span>
             <button type="button" class="btn btn-icon btn-ghost" id="btn-zoom-in" title="Zoom In">${icons.plus(15)}</button>
             <button type="button" class="btn btn-sm btn-ghost" id="btn-zoom-fit" title="${t('zoomFit')}">${icons.fit(14)}</button>
+            <button type="button" class="btn btn-icon btn-ghost mobile-insp-btn" id="btn-toggle-insp" title="${t('settingsPanel')}">${icons.sliders(15)}</button>
           </div>
         </div>
 
@@ -660,7 +735,7 @@ function renderEditorView() {
         </div>
       </main>
 
-      <aside class="inspector" id="ed-inspector"></aside>
+      <aside class="inspector${state.inspectorOpen ? '' : ' closed'}" id="ed-inspector"></aside>
     </div>
   `;
 }
@@ -786,11 +861,41 @@ function bindHeaderEvents() {
       renderApp();
     });
   });
+  const closeMobileMenu = () => {
+    state.mobileMenuOpen = false;
+    document.getElementById('mobile-menu-panel')?.classList.remove('open');
+  };
+
+  document.getElementById('hdr-mobile-menu')?.addEventListener('click', () => {
+    state.mobileMenuOpen = !state.mobileMenuOpen;
+    document.getElementById('mobile-menu-panel')?.classList.toggle('open', state.mobileMenuOpen);
+  });
   document.getElementById('hdr-translate')?.addEventListener('click', openTranslate);
   document.getElementById('hdr-convert')?.addEventListener('click', () => openConvert());
   document.getElementById('hdr-merge')?.addEventListener('click', openMerge);
   document.getElementById('hdr-compress')?.addEventListener('click', openCompress);
   document.getElementById('hdr-resize')?.addEventListener('click', openResize);
+  document.getElementById('hdr-install')?.addEventListener('click', triggerInstallApp);
+
+  document.getElementById('mm-translate')?.addEventListener('click', () => { closeMobileMenu(); openTranslate(); });
+  document.getElementById('mm-convert')?.addEventListener('click', () => { closeMobileMenu(); openConvert(); });
+  document.getElementById('mm-merge')?.addEventListener('click', () => { closeMobileMenu(); openMerge(); });
+  document.getElementById('mm-compress')?.addEventListener('click', () => { closeMobileMenu(); openCompress(); });
+  document.getElementById('mm-resize')?.addEventListener('click', () => { closeMobileMenu(); openResize(); });
+  document.getElementById('mm-install')?.addEventListener('click', () => { closeMobileMenu(); triggerInstallApp(); });
+  document.getElementById('mm-lang')?.addEventListener('click', () => {
+    state.mobileMenuOpen = false;
+    setLang(getLang() === 'hi' ? 'en' : 'hi');
+    renderApp();
+  });
+  document.getElementById('mm-theme')?.addEventListener('click', () => {
+    state.mobileMenuOpen = false;
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    localStorage.setItem('pdfworld_theme', state.theme);
+    renderApp();
+  });
+
   document.getElementById('hdr-download')?.addEventListener('click', downloadFullPdf);
   document.getElementById('hdr-open')?.addEventListener('click', () => {
     const inp = document.getElementById('global-pdf-input');
@@ -824,6 +929,10 @@ function bindWelcomeEvents() {
     e.stopPropagation();
     openSamplePdf();
   });
+  document.getElementById('wl-install')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerInstallApp();
+  });
   drop?.addEventListener('click', openPick);
   drop?.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -845,11 +954,21 @@ function bindWelcomeEvents() {
 }
 
 function mountEditorView() {
+  const syncBackdrop = () => {
+    const bd = document.getElementById('drawer-backdrop');
+    if (bd) bd.classList.toggle('open', isMobileViewport() && (state.sidebarOpen || state.inspectorOpen));
+  };
+
   // Sidebar Virtual List
   const sbScroll = document.getElementById('sb-scroll');
   sidebarList = new VirtualSidebarList(sbScroll, {
     onSelect: (idx) => {
       state.activeIndex = idx;
+      if (isMobileViewport()) {
+        state.sidebarOpen = false;
+        document.getElementById('ed-sidebar')?.classList.add('collapsed');
+        syncBackdrop();
+      }
       syncWorkspace(false);
       pageEditor.load(state.pages[idx], state.zoom);
       sidebarList.scrollToIndex(idx);
@@ -884,10 +1003,33 @@ function mountEditorView() {
   pageEditor.setTool(state.tool);
   pageEditor.load(state.pages[state.activeIndex], state.zoom);
 
-  // Sidebar Controls
+  // Drawer Backdrop tap-to-close on mobile
+  document.getElementById('drawer-backdrop')?.addEventListener('click', () => {
+    state.sidebarOpen = false;
+    state.inspectorOpen = false;
+    document.getElementById('ed-sidebar')?.classList.add('collapsed');
+    document.getElementById('ed-inspector')?.classList.add('closed');
+    syncBackdrop();
+  });
+
+  // Sidebar & Inspector Controls
   document.getElementById('btn-toggle-sb')?.addEventListener('click', () => {
     state.sidebarOpen = !state.sidebarOpen;
+    if (isMobileViewport() && state.sidebarOpen) {
+      state.inspectorOpen = false;
+      document.getElementById('ed-inspector')?.classList.add('closed');
+    }
     document.getElementById('ed-sidebar')?.classList.toggle('collapsed', !state.sidebarOpen);
+    syncBackdrop();
+  });
+  document.getElementById('btn-toggle-insp')?.addEventListener('click', () => {
+    state.inspectorOpen = !state.inspectorOpen;
+    if (isMobileViewport() && state.inspectorOpen) {
+      state.sidebarOpen = false;
+      document.getElementById('ed-sidebar')?.classList.add('collapsed');
+    }
+    document.getElementById('ed-inspector')?.classList.toggle('closed', !state.inspectorOpen);
+    syncBackdrop();
   });
   document.getElementById('sb-add-page')?.addEventListener('click', () => openAddPages('after'));
   document.getElementById('sb-add-pdf')?.addEventListener('click', () => {
@@ -934,9 +1076,7 @@ function mountEditorView() {
   document.getElementById('btn-zoom-in')?.addEventListener('click', () => updateZoom(state.zoom + 0.15));
   document.getElementById('btn-zoom-out')?.addEventListener('click', () => updateZoom(state.zoom - 0.15));
   document.getElementById('btn-zoom-fit')?.addEventListener('click', () => {
-    const vp = document.getElementById('canvas-viewport');
-    const availW = Math.max(300, (vp?.clientWidth || 760) - 64);
-    updateZoom(clamp(availW / 680, 0.5, 1.35));
+    updateZoom(calcFitZoom());
   });
 
   // Floating page nav
@@ -1095,3 +1235,10 @@ window.addEventListener('keydown', (e) => {
 
 // Boot!
 renderApp();
+renderInstallTriggers();
+
+// Handle installed PWA app shortcuts (?action=translate|convert|merge)
+const bootAction = new URLSearchParams(window.location.search).get('action');
+if (bootAction === 'translate') openTranslate();
+else if (bootAction === 'convert') openConvert('img-to-pdf');
+else if (bootAction === 'merge') openMerge();

@@ -1,4 +1,4 @@
-# PDF वर्ल्ड (PDF World)
+# PDF World
 
 A fast, private, browser-based PDF editor built with **Vite**, **pdf-lib**, and **pdfjs-dist**. Everything runs 100% client-side with zero server uploads.
 

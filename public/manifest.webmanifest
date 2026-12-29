@@ -1,0 +1,53 @@
+{
+  "name": "PDF World",
+  "short_name": "PDF World",
+  "description": "High-capacity PDF editor: add thousands of pages, edit text, rearrange, compress, resize, merge, translate, and convert files.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eceae3",
+  "theme_color": "#d93829",
+  "lang": "hi",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Translate PDF",
+      "short_name": "Translate",
+      "url": "./?action=translate",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Convert Files",
+      "short_name": "Convert",
+      "url": "./?action=convert",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Merge PDFs",
+      "short_name": "Merge",
+      "url": "./?action=merge",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

@@ -153,7 +153,7 @@ export async function convertImagesToPdf(
   isCancelled
 ) {
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setCreator('PDF वर्ल्ड');
+  pdfDoc.setCreator('PDF World');
 
   for (let i = 0; i < entries.length; i++) {
     if (isCancelled?.()) throw new Error('CANCELLED');
@@ -323,7 +323,7 @@ export async function convertTextToPdf(
   const linesPerPage = Math.max(1, Math.floor((ch - m * 2) / lh));
   const totalPages = Math.max(1, Math.ceil(lines.length / linesPerPage));
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setCreator('PDF वर्ल्ड');
+  pdfDoc.setCreator('PDF World');
 
   const canvas = document.createElement('canvas');
   canvas.width = cw;

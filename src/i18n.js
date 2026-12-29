@@ -1,7 +1,7 @@
 // Complete Hindi (default) + English localization dictionary
 export const dict = {
   hi: {
-    brand: 'PDF वर्ल्ड',
+    brand: 'PDF World',
     tagline: 'हज़ारों पेज जोड़ें, टेक्स्ट एडिट करें, रिअरेंज, कंप्रेस, रिसाइज़ और मर्ज करें — सब कुछ आपके ब्राउज़र में सुरक्षित।',
     editor: 'संपादक',
     organize: 'पेज व्यवस्था',
@@ -185,9 +185,15 @@ export const dict = {
     copyText: 'टेक्स्ट कॉपी करें',
     copiedToast: 'टेक्स्ट कॉपी हो गया!',
     noTextFound: 'इस PDF पेज पर कोई सेलेक्टेबल टेक्स्ट नहीं मिला (यह स्कैन की गई इमेज PDF हो सकती है)।',
+    installApp: 'ऐप इंस्टॉल करें',
+    installShort: 'इंस्टॉल',
+    appInstalledToast: 'PDF World इंस्टॉल हो गया!',
+    installHintIos: 'इंस्टॉल करने के लिए ब्राउज़र मेनू (⋮ / Share) → "Add to Home Screen" या "Install App" चुनें।',
+    toolsMenu: 'टूल्स',
+    settingsPanel: 'सेटिंग्स',
   },
   en: {
-    brand: 'PDF वर्ल्ड',
+    brand: 'PDF World',
     tagline: 'Add thousands of pages, edit text, rearrange, compress, resize, and merge PDFs — fast and private in your browser.',
     editor: 'Editor',
     organize: 'Organize',
@@ -363,6 +369,12 @@ export const dict = {
     copyText: 'Copy Text',
     copiedToast: 'Text copied!',
     noTextFound: 'No selectable text was found on the selected pages (this may be a scanned image PDF).',
+    installApp: 'Install App',
+    installShort: 'Install',
+    appInstalledToast: 'PDF World installed!',
+    installHintIos: 'To install, open your browser menu (⋮ / Share) → "Add to Home Screen" or "Install App".',
+    toolsMenu: 'Tools',
+    settingsPanel: 'Settings',
   },
 };
 

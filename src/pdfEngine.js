@@ -779,8 +779,8 @@ async function applyEditsToPdfPage(outDoc, pdfPage, edits, pageW, pageH, fontCac
  */
 export async function exportDocument(descriptors, onProgress) {
   const outDoc = await PDFDocument.create();
-  outDoc.setTitle('PDF वर्ल्ड');
-  outDoc.setCreator('PDF वर्ल्ड (PDF World)');
+  outDoc.setTitle('PDF World');
+  outDoc.setCreator('PDF World');
 
   const fontCache = {};
   // Cache copied pages per sourceId to stay super fast when duplicating/reordering
@@ -910,15 +910,15 @@ export async function compressDocument(descriptors, options, onProgress, isCance
     doc.setAuthor('');
     doc.setSubject('');
     doc.setKeywords([]);
-    doc.setProducer('PDF वर्ल्ड');
-    doc.setCreator('PDF वर्ल्ड');
+    doc.setProducer('PDF World');
+    doc.setCreator('PDF World');
     const out = await doc.save({ useObjectStreams: true, addDefaultPage: false });
     if (onProgress) onProgress(targetIndices.length, targetIndices.length);
     return { bytes: out, beforeSize: originalSize, afterSize: out.byteLength };
   }
 
   const outDoc = await PDFDocument.create();
-  outDoc.setCreator('PDF वर्ल्ड');
+  outDoc.setCreator('PDF World');
 
   const workDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
   const total = descriptors.length;
@@ -1056,7 +1056,7 @@ async function burnSimpleEditsOntoCanvas(canvas, edits) {
  */
 export async function mergeExternalFiles(items, onProgress) {
   const outDoc = await PDFDocument.create();
-  outDoc.setCreator('PDF वर्ल्ड');
+  outDoc.setCreator('PDF World');
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];

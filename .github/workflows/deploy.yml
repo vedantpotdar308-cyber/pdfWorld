@@ -1,4 +1,4 @@
-name: Deploy PDF वर्ल्ड to GitHub Pages
+name: Deploy PDF World to GitHub Pages
 
 on:
   push:

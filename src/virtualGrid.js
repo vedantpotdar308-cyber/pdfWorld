@@ -218,10 +218,15 @@ export class VirtualOrganizeGrid {
   }
 
   getMetrics() {
-    const availW = Math.max(260, (this.scrollEl.clientWidth || 960) - 40);
-    const gap = this.density === 'small' ? 10 : this.density === 'large' ? 18 : 14;
-    const minCardW = this.density === 'small' ? 116 : this.density === 'large' ? 220 : 162;
-    const cols = Math.max(1, Math.floor((availW + gap) / (minCardW + gap)));
+    const rawW = this.scrollEl.clientWidth || 960;
+    const isNarrow = rawW < 560;
+    const padX = isNarrow ? 20 : 40;
+    const availW = Math.max(240, rawW - padX);
+    const gap = isNarrow ? 10 : (this.density === 'small' ? 10 : this.density === 'large' ? 18 : 14);
+    const minCardW = isNarrow
+      ? (this.density === 'small' ? 100 : this.density === 'large' ? 160 : 128)
+      : (this.density === 'small' ? 116 : this.density === 'large' ? 220 : 162);
+    const cols = Math.max(isNarrow ? 2 : 1, Math.floor((availW + gap) / (minCardW + gap)));
     const cardW = (availW - gap * (cols - 1)) / cols;
     const cardH = Math.round(cardW * 1.32 + 28);
     return { cols, gap, cardW, cardH, rowH: cardH + gap };

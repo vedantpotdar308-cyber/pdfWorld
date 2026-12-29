@@ -1,5 +1,5 @@
 /* ============================================================
-   PDF वर्ल्ड — Editorial Paper Studio Design System
+   PDF World — Editorial Paper Studio Design System
    Warm paper canvas, crisp white tools, vermilion-red accent
    ============================================================ */
 
@@ -1861,4 +1861,253 @@ button:disabled {
     display: none;
   }
 }
+
+@media (max-width: 1340px) and (min-width: 961px) {
+  .topbar-right .desktop-tool-btn span {
+    display: none;
+  }
+  .topbar-right .btn.desktop-tool-btn {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+/* ================= Mobile-Friendly & PWA Enhancements ================= */
+.app-shell {
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+}
+
+.js-install-btn.install-ready {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+  font-weight: 600;
+}
+
+.mobile-menu-btn,
+.mobile-insp-btn {
+  display: none;
+}
+
+.mobile-menu-panel {
+  display: none;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  padding: 10px 12px;
+  z-index: 39;
+  animation: fadeIn 0.14s ease;
+}
+.mobile-menu-panel.open {
+  display: block;
+}
+.mobile-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.mobile-menu-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 0.12s, border-color 0.12s;
+}
+.mobile-menu-item:active,
+.mobile-menu-item:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.drawer-backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 16, 20, 0.42);
+  backdrop-filter: blur(2px);
+  z-index: 28;
+}
+.drawer-backdrop.open {
+  display: block;
+}
+
+/* Tablet & Mobile header folding (<= 960px) */
+@media (max-width: 960px) {
+  .desktop-tool-btn {
+    display: none !important;
+  }
+  .mobile-menu-btn,
+  .mobile-insp-btn {
+    display: inline-flex;
+  }
+  .topbar {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .brand-name {
+    font-size: 15px;
+  }
+  .mode-tab {
+    padding: 5px 9px;
+    font-size: 12.5px;
+    gap: 4px;
+  }
+  .sidebar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(260px, 80vw);
+    z-index: 32;
+    box-shadow: var(--shadow-modal);
+    transform: translateX(0);
+    transition: transform 0.2s ease;
+  }
+  .sidebar.collapsed {
+    width: min(260px, 80vw);
+    transform: translateX(-105%);
+    pointer-events: none;
+  }
+  .inspector {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: min(290px, 85vw);
+    z-index: 32;
+    box-shadow: var(--shadow-modal);
+    transform: translateX(0);
+    transition: transform 0.2s ease;
+  }
+  .inspector.closed {
+    display: flex;
+    transform: translateX(105%);
+    pointer-events: none;
+  }
+  .canvas-viewport {
+    padding: 16px 10px 80px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tool-ribbon {
+    -webkit-overflow-scrolling: touch;
+    justify-content: flex-start;
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .floating-page-nav {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: 4px 8px;
+  }
+  .organize-toolbar {
+    padding: 8px 10px;
+    gap: 8px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+  .org-group {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+  .organize-scroll {
+    padding: 12px 10px calc(20px + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Phones (<= 640px) — Bottom-sheet modals & generous tap targets */
+@media (max-width: 640px) {
+  .hide-xs {
+    display: none !important;
+  }
+  .welcome-screen {
+    justify-content: flex-start;
+    padding: 20px 14px calc(28px + env(safe-area-inset-bottom));
+  }
+  .welcome-hero h1 {
+    font-size: 28px;
+  }
+  .welcome-hero p {
+    font-size: 13.5px;
+  }
+  .dropzone {
+    min-height: 180px;
+    padding: 24px 16px;
+  }
+  .dropzone-title {
+    font-size: 16px;
+  }
+  .dropzone-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+  .dropzone-actions .btn-lg {
+    width: 100%;
+    height: 44px;
+  }
+  .quick-tools {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .quick-tool-btn {
+    padding: 12px;
+  }
+  .modal-backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .modal,
+  .modal-lg {
+    max-width: 100%;
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+  }
+  .modal-header {
+    padding: 14px 16px;
+  }
+  .modal-body {
+    padding: 14px 16px;
+  }
+  .modal-footer {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .modal-footer .btn {
+    flex: 1;
+    min-height: 40px;
+  }
+  .field-row {
+    grid-template-columns: 1fr !important;
+  }
+  .tr-preview-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .toast-root {
+    left: 12px;
+    right: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .toast {
+    justify-content: center;
+  }
+  .input,
+  .select,
+  .btn-sm {
+    min-height: 36px;
+  }
+}
+
 
