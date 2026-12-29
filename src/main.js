@@ -19,6 +19,7 @@ import {
   showResizeModal,
   showMoveToModal,
 } from './modals.js';
+import { showTranslateModal, showConvertModal } from './extraModals.js';
 import { uid, clamp, parsePageRange, downloadBytes, escapeHtml } from './utils.js';
 
 // ================= Application State =================
@@ -420,6 +421,61 @@ function openResize() {
   });
 }
 
+function openTranslate() {
+  showTranslateModal({
+    pages: state.pages,
+    activeIndex: state.activeIndex,
+    selectedIds: state.selectedIds,
+    docName: state.docName,
+    onApplyTranslations: (results) => {
+      pushHistory();
+      for (const r of results) {
+        const pg = state.pages[r.pageIndex];
+        if (!pg || !r.items.length) continue;
+        pg.edits = [...(pg.edits || []), ...r.items.map((it) => it.edit)];
+        clearThumbCacheForPage(pg.id);
+      }
+      syncWorkspace(true);
+    },
+    onLoadTranslatedDoc: (newDescs, name) => {
+      state.history = [];
+      state.future = [];
+      state.selectedIds.clear();
+      state.pages = newDescs;
+      state.activeIndex = 0;
+      state.docName = name;
+      state.mode = 'editor';
+      renderApp();
+    },
+    showProgress,
+    hideProgress,
+    toast,
+  });
+}
+
+function openConvert(initialMode = 'pdf-to-jpg') {
+  showConvertModal({
+    pages: state.pages,
+    activeIndex: state.activeIndex,
+    selectedIds: state.selectedIds,
+    docName: state.docName,
+    initialMode: state.pages.length ? initialMode : 'img-to-pdf',
+    onOpenConvertedPdf: (descs, name) => {
+      state.history = [];
+      state.future = [];
+      state.selectedIds.clear();
+      state.pages = descs;
+      state.activeIndex = 0;
+      state.docName = name;
+      state.mode = 'editor';
+      renderApp();
+    },
+    showProgress,
+    hideProgress,
+    toast,
+  });
+}
+
 // ================= Rendering =================
 function renderHeader() {
   const hasDoc = state.pages.length > 0;
@@ -451,9 +507,11 @@ function renderHeader() {
       ` : ''}
 
       <div class="topbar-right">
-        <button type="button" class="btn btn-sm btn-ghost hide-sm" id="hdr-merge">${icons.merge(15)}<span>${t('merge')}</span></button>
-        <button type="button" class="btn btn-sm btn-ghost hide-sm" id="hdr-compress">${icons.compress(15)}<span>${t('compress')}</span></button>
-        <button type="button" class="btn btn-sm btn-ghost hide-sm" id="hdr-resize">${icons.resize(15)}<span>${t('resize')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-translate" title="${t('translate')}">${icons.languages(15)}<span>${t('translate')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-convert" title="${t('convert')}">${icons.convert(15)}<span>${t('convert')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-merge" title="${t('merge')}">${icons.merge(15)}<span>${t('merge')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-compress" title="${t('compress')}">${icons.compress(15)}<span>${t('compress')}</span></button>
+        <button type="button" class="btn btn-sm btn-ghost hide-sm hide-md" id="hdr-resize" title="${t('resize')}">${icons.resize(15)}<span>${t('resize')}</span></button>
         <div class="doc-divider hide-sm"></div>
         <button type="button" class="lang-btn" id="hdr-lang" title="Switch language">${getLang() === 'hi' ? 'EN' : 'हि'}</button>
         <button type="button" class="btn btn-icon btn-ghost" id="hdr-theme" title="Theme">${state.theme === 'dark' ? icons.sun(16) : icons.moon(16)}</button>
@@ -491,6 +549,16 @@ function renderWelcome() {
             <div class="quick-tool-icon">${icons.filePlus(18)}</div>
             <div class="quick-tool-title">${t('createBlank')}</div>
             <div class="quick-tool-desc">${getLang() === 'hi' ? '1 – 5,000+ खाली, लाइन, ग्रिड पेज' : '1 – 5,000+ blank, ruled, grid pages'}</div>
+          </button>
+          <button type="button" class="quick-tool-btn" id="qt-translate">
+            <div class="quick-tool-icon">${icons.languages(18)}</div>
+            <div class="quick-tool-title">${t('translate')}</div>
+            <div class="quick-tool-desc">${getLang() === 'hi' ? 'लेआउट सुरक्षित ट्रांसलेट (एज इट इज)' : 'Layout-preserving PDF translate'}</div>
+          </button>
+          <button type="button" class="quick-tool-btn" id="qt-convert">
+            <div class="quick-tool-icon">${icons.convert(18)}</div>
+            <div class="quick-tool-title">${t('convert')}</div>
+            <div class="quick-tool-desc">JPG, PNG, WebP, CBR/CBZ, TXT</div>
           </button>
           <button type="button" class="quick-tool-btn" id="qt-merge">
             <div class="quick-tool-icon">${icons.merge(18)}</div>
@@ -718,6 +786,8 @@ function bindHeaderEvents() {
       renderApp();
     });
   });
+  document.getElementById('hdr-translate')?.addEventListener('click', openTranslate);
+  document.getElementById('hdr-convert')?.addEventListener('click', () => openConvert());
   document.getElementById('hdr-merge')?.addEventListener('click', openMerge);
   document.getElementById('hdr-compress')?.addEventListener('click', openCompress);
   document.getElementById('hdr-resize')?.addEventListener('click', openResize);
@@ -767,6 +837,8 @@ function bindWelcomeEvents() {
   });
 
   document.getElementById('qt-blank')?.addEventListener('click', () => openAddPages('end'));
+  document.getElementById('qt-translate')?.addEventListener('click', openTranslate);
+  document.getElementById('qt-convert')?.addEventListener('click', () => openConvert('img-to-pdf'));
   document.getElementById('qt-merge')?.addEventListener('click', openMerge);
   document.getElementById('qt-compress')?.addEventListener('click', openCompress);
   document.getElementById('qt-resize')?.addEventListener('click', openResize);
