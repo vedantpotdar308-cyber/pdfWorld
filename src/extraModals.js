@@ -13,15 +13,26 @@ import {
 } from './converter.js';
 import { TRANSLATE_LANGS, translatePdfPages } from './translator.js';
 
+let extraBackToMenu = null;
+export function setExtraBackToMenuHandler(fn) {
+  extraBackToMenu = fn;
+}
+
 function openModalShell(title, subtitle, bodyHtml, footerHtml, extraClass = '') {
+  const hi = getLang() === 'hi';
   const root = document.getElementById('modal-root');
   root.innerHTML = `
     <div class="modal-backdrop" id="active-modal-backdrop">
       <div class="modal ${extraClass}" role="dialog" aria-modal="true">
         <div class="modal-header">
-          <div>
-            <h2>${title}</h2>
-            ${subtitle ? `<p>${subtitle}</p>` : ''}
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <button type="button" class="btn btn-sm btn-subtle modal-back-btn" id="modal-back-menu" title="${hi ? 'मुख्य मेनू पर वापस जाएं' : 'Back to Main Menu'}">
+              ${icons.arrowLeft(15)}<span>${hi ? 'मेनू' : 'Menu'}</span>
+            </button>
+            <div style="min-width:0;">
+              <h2>${title}</h2>
+              ${subtitle ? `<p>${subtitle}</p>` : ''}
+            </div>
           </div>
           <button type="button" class="btn btn-icon btn-ghost" id="modal-close-x" aria-label="${t('close')}">${icons.x(18)}</button>
         </div>
@@ -39,6 +50,10 @@ function openModalShell(title, subtitle, bodyHtml, footerHtml, extraClass = '') 
   };
   document.addEventListener('keydown', onEsc);
   root.querySelector('#modal-close-x').addEventListener('click', close);
+  root.querySelector('#modal-back-menu').addEventListener('click', () => {
+    close();
+    extraBackToMenu?.();
+  });
   root.querySelector('#active-modal-backdrop').addEventListener('click', (e) => {
     if (e.target.id === 'active-modal-backdrop') close();
   });

@@ -25,15 +25,26 @@ import {
 } from './fileImporter.js';
 import { PDFDocument } from 'pdf-lib';
 
+let globalBackToMenu = null;
+export function setBackToMenuHandler(fn) {
+  globalBackToMenu = fn;
+}
+
 function openModalShell(title, subtitle, bodyHtml, footerHtml, extraClass = '') {
+  const hi = getLang() === 'hi';
   const root = document.getElementById('modal-root');
   root.innerHTML = `
     <div class="modal-backdrop" id="active-modal-backdrop">
       <div class="modal ${extraClass}" role="dialog" aria-modal="true">
         <div class="modal-header">
-          <div>
-            <h2>${title}</h2>
-            ${subtitle ? `<p>${subtitle}</p>` : ''}
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <button type="button" class="btn btn-sm btn-subtle modal-back-btn" id="modal-back-menu" title="${hi ? 'मुख्य मेनू पर वापस जाएं' : 'Back to Main Menu'}">
+              ${icons.arrowLeft(15)}<span>${hi ? 'मेनू' : 'Menu'}</span>
+            </button>
+            <div style="min-width:0;">
+              <h2>${title}</h2>
+              ${subtitle ? `<p>${subtitle}</p>` : ''}
+            </div>
           </div>
           <button type="button" class="btn btn-icon btn-ghost" id="modal-close-x" aria-label="${t('close')}">${icons.x(18)}</button>
         </div>
@@ -51,6 +62,10 @@ function openModalShell(title, subtitle, bodyHtml, footerHtml, extraClass = '') 
   };
   document.addEventListener('keydown', onEsc);
   root.querySelector('#modal-close-x').addEventListener('click', close);
+  root.querySelector('#modal-back-menu').addEventListener('click', () => {
+    close();
+    globalBackToMenu?.();
+  });
   root.querySelector('#active-modal-backdrop').addEventListener('click', (e) => {
     if (e.target.id === 'active-modal-backdrop') close();
   });
@@ -69,6 +84,7 @@ export function showAddPagesModal({
   hideProgress,
   toast,
   onAdd,
+  onOpenScanner,
 }) {
   const hi = getLang() === 'hi';
   let activeTab = defaultTab; // 'files' | 'blank'
@@ -110,8 +126,9 @@ export function showAddPagesModal({
         <div style="font-size:12px;color:var(--ink-muted);margin-top:3px;">
           ${hi ? 'PDF, JPG, PNG, WebP, GIF, SVG, TXT, MD, CSV, CBR, CBZ — कई फ़ाइलें एक साथ चुनें' : 'PDF, JPG, PNG, WebP, GIF, SVG, TXT, MD, CSV, CBR, CBZ — multi-select supported'}
         </div>
-        <div style="margin-top:10px;">
+        <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
           <button type="button" class="btn btn-sm btn-secondary" id="ap-browse-btn">${icons.files(14)} ${hi ? 'फ़ाइलें चुनें (Browse)' : 'Browse Files'}</button>
+          <button type="button" class="btn btn-sm btn-primary" id="ap-scan-btn">${icons.camera(14)} ${hi ? 'कैमरा से स्कैन करें' : 'Scan with Camera'}</button>
         </div>
         <input type="file" id="ap-file-input" accept="${BROWSE_ACCEPT}" multiple hidden />
       </div>
@@ -326,6 +343,11 @@ export function showAddPagesModal({
   modal.querySelector('#ap-browse-btn').addEventListener('click', (e) => {
     e.stopPropagation();
     fileInput.click();
+  });
+  modal.querySelector('#ap-scan-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    safeClose();
+    onOpenScanner?.();
   });
   fileDrop.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {

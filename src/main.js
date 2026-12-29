@@ -18,8 +18,14 @@ import {
   showCompressModal,
   showResizeModal,
   showMoveToModal,
+  setBackToMenuHandler,
 } from './modals.js';
-import { showTranslateModal, showConvertModal } from './extraModals.js';
+import {
+  showTranslateModal,
+  showConvertModal,
+  setExtraBackToMenuHandler,
+} from './extraModals.js';
+import { showScannerModal } from './scannerModal.js';
 import { importFilesAsPageDescriptors } from './fileImporter.js';
 import { uid, clamp, parsePageRange, downloadBytes, escapeHtml } from './utils.js';
 
@@ -42,9 +48,39 @@ const state = {
   installPrompt: null,
   isInstalled: window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true,
   theme: localStorage.getItem('pdfworld_theme') || 'light',
+  lastSession: null,
   history: [],
   future: [],
 };
+
+function goToMainMenu() {
+  if (state.pages.length > 0) {
+    state.lastSession = {
+      pages: state.pages,
+      docName: state.docName,
+      activeIndex: state.activeIndex,
+      mode: state.mode,
+    };
+  }
+  state.mobileMenuOpen = false;
+  state.pages = [];
+  state.selectedIds.clear();
+  renderApp();
+}
+
+function resumeLastSession() {
+  if (!state.lastSession?.pages?.length) return;
+  state.pages = state.lastSession.pages;
+  state.docName = state.lastSession.docName;
+  state.activeIndex = clamp(state.lastSession.activeIndex || 0, 0, state.pages.length - 1);
+  state.mode = state.lastSession.mode || 'editor';
+  state.zoom = calcFitZoom();
+  state.lastSession = null;
+  renderApp();
+}
+
+setBackToMenuHandler(goToMainMenu);
+setExtraBackToMenuHandler(goToMainMenu);
 
 document.documentElement.setAttribute('data-theme', state.theme);
 
@@ -396,6 +432,7 @@ function openAddPages(defaultPos = 'after', defaultTab = 'files') {
     showProgress,
     hideProgress,
     toast,
+    onOpenScanner: openScanner,
     onAdd: (newDescs, insertAt, firstName = '') => {
       if (!state.pages.length) {
         state.history = [];
@@ -415,6 +452,35 @@ function openAddPages(defaultPos = 'after', defaultTab = 'files') {
         syncWorkspace(true);
         if (state.mode === 'editor') sidebarList?.scrollToIndex(insertAt);
         else orgGrid?.scrollToIndex(insertAt);
+      }
+    },
+  });
+}
+
+function openScanner() {
+  showScannerModal({
+    hasActiveDoc: state.pages.length > 0,
+    onBackToMenu: goToMainMenu,
+    showProgress,
+    hideProgress,
+    toast,
+    onAddScannedPages: (descs, name) => {
+      if (!state.pages.length) {
+        state.history = [];
+        state.future = [];
+        state.pages = descs;
+        state.activeIndex = 0;
+        state.zoom = calcFitZoom();
+        state.docName = name || 'scanned-document.pdf';
+        state.mode = 'editor';
+        renderApp();
+      } else {
+        pushHistory();
+        state.pages.push(...descs);
+        state.activeIndex = state.pages.length - descs.length;
+        syncWorkspace(true);
+        if (state.mode === 'editor') sidebarList?.scrollToIndex(state.activeIndex);
+        else orgGrid?.scrollToIndex(state.activeIndex);
       }
     },
   });
@@ -542,9 +608,15 @@ function openConvert(initialMode = 'pdf-to-jpg') {
 // ================= Rendering =================
 function renderHeader() {
   const hasDoc = state.pages.length > 0;
+  const hi = getLang() === 'hi';
   return `
     <header class="topbar">
       <div class="topbar-left">
+        ${hasDoc ? `
+          <button type="button" class="btn btn-sm btn-subtle hdr-back-btn" id="btn-back-menu" title="${hi ? 'मुख्य मेनू पर वापस जाएं' : 'Back to Main Menu'}">
+            ${icons.arrowLeft(15)}<span class="hide-xs">${hi ? 'मेनू' : 'Menu'}</span>
+          </button>
+        ` : ''}
         <button type="button" class="brand-btn" id="btn-home" title="${t('brand')}">
           ${icons.logo}
           <span class="brand-name">${t('brand')}</span>
@@ -570,6 +642,7 @@ function renderHeader() {
       ` : ''}
 
       <div class="topbar-right">
+        <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-scan" title="${hi ? 'कैमरा से स्कैन करें' : 'Scan Document'}">${icons.camera(15)}<span>${hi ? 'स्कैन' : 'Scan'}</span></button>
         <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-translate" title="${t('translate')}">${icons.languages(15)}<span>${t('translate')}</span></button>
         <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-convert" title="${t('convert')}">${icons.convert(15)}<span>${t('convert')}</span></button>
         <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-merge" title="${t('merge')}">${icons.merge(15)}<span>${t('merge')}</span></button>
@@ -577,7 +650,7 @@ function renderHeader() {
         <button type="button" class="btn btn-sm btn-ghost desktop-tool-btn" id="hdr-resize" title="${t('resize')}">${icons.resize(15)}<span>${t('resize')}</span></button>
         <button type="button" class="btn btn-sm btn-subtle desktop-tool-btn js-install-btn" id="hdr-install" style="display:${state.isInstalled ? 'none' : 'inline-flex'};" title="${t('installApp')}">${icons.install(15)}<span>${t('installShort')}</span></button>
         <div class="doc-divider desktop-tool-btn"></div>
-        <button type="button" class="lang-btn desktop-tool-btn" id="hdr-lang" title="Switch language">${getLang() === 'hi' ? 'EN' : 'हि'}</button>
+        <button type="button" class="lang-btn desktop-tool-btn" id="hdr-lang" title="Switch language">${hi ? 'EN' : 'हि'}</button>
         <button type="button" class="btn btn-icon btn-ghost desktop-tool-btn" id="hdr-theme" title="Theme">${state.theme === 'dark' ? icons.sun(16) : icons.moon(16)}</button>
         <button type="button" class="btn btn-icon btn-subtle mobile-menu-btn" id="hdr-mobile-menu" title="${t('toolsMenu')}" aria-expanded="${state.mobileMenuOpen}">${icons.menu(18)}</button>
         ${hasDoc ? `
@@ -589,13 +662,15 @@ function renderHeader() {
     </header>
     <div class="mobile-menu-panel${state.mobileMenuOpen ? ' open' : ''}" id="mobile-menu-panel">
       <div class="mobile-menu-grid">
+        ${hasDoc ? `<button type="button" class="mobile-menu-item" id="mm-home">${icons.arrowLeft(18)}<span>${hi ? 'मुख्य मेनू' : 'Main Menu'}</span></button>` : ''}
+        <button type="button" class="mobile-menu-item" id="mm-scan">${icons.camera(18)}<span>${hi ? 'कैमरा स्कैन' : 'Scan'}</span></button>
         <button type="button" class="mobile-menu-item" id="mm-translate">${icons.languages(18)}<span>${t('translate')}</span></button>
         <button type="button" class="mobile-menu-item" id="mm-convert">${icons.convert(18)}<span>${t('convert')}</span></button>
         <button type="button" class="mobile-menu-item" id="mm-merge">${icons.merge(18)}<span>${t('merge')}</span></button>
         <button type="button" class="mobile-menu-item" id="mm-compress">${icons.compress(18)}<span>${t('compress')}</span></button>
         <button type="button" class="mobile-menu-item" id="mm-resize">${icons.resize(18)}<span>${t('resize')}</span></button>
         <button type="button" class="mobile-menu-item js-install-btn" id="mm-install" style="display:${state.isInstalled ? 'none' : 'inline-flex'};">${icons.install(18)}<span>${t('installApp')}</span></button>
-        <button type="button" class="mobile-menu-item" id="mm-lang">${icons.edit(16)}<span>${getLang() === 'hi' ? 'English' : 'हिंदी'}</span></button>
+        <button type="button" class="mobile-menu-item" id="mm-lang">${icons.edit(16)}<span>${hi ? 'English' : 'हिंदी'}</span></button>
         <button type="button" class="mobile-menu-item" id="mm-theme">${state.theme === 'dark' ? icons.sun(18) : icons.moon(18)}<span>${state.theme === 'dark' ? 'Light' : 'Dark'}</span></button>
       </div>
     </div>
@@ -603,6 +678,7 @@ function renderHeader() {
 }
 
 function renderWelcome() {
+  const hi = getLang() === 'hi';
   return `
     <main class="welcome-screen">
       <div class="welcome-card">
@@ -611,12 +687,20 @@ function renderWelcome() {
           <p>${t('tagline')}</p>
         </div>
 
+        ${state.lastSession?.pages?.length ? `
+          <button type="button" class="resume-pill" id="wl-resume">
+            ${icons.edit(15)}
+            <span>${hi ? 'पिछला PDF वापस खोलें:' : 'Resume:'} <strong>${escapeHtml(state.lastSession.docName)}</strong> (${state.lastSession.pages.length}p)</span>
+          </button>
+        ` : ''}
+
         <div class="dropzone" id="welcome-drop">
           <div class="dropzone-icon">${icons.upload(28)}</div>
           <div class="dropzone-title">${t('dropTitle')}</div>
           <div class="dropzone-sub">${t('dropSub')}</div>
           <div class="dropzone-actions">
             <button type="button" class="btn btn-primary btn-lg" id="wl-open">${icons.upload(18)} ${t('openPdf')}</button>
+            <button type="button" class="btn btn-secondary btn-lg" id="wl-scan">${icons.camera(18)} ${hi ? 'कैमरा से स्कैन करें' : 'Scan with Camera'}</button>
             <button type="button" class="btn btn-secondary btn-lg" id="wl-sample">${icons.sparkles(18)} ${t('samplePdf')}</button>
             <button type="button" class="btn btn-subtle btn-lg js-install-btn" id="wl-install" style="display:${state.isInstalled ? 'none' : 'inline-flex'};">${icons.install(18)} ${t('installApp')}</button>
           </div>
@@ -625,8 +709,8 @@ function renderWelcome() {
         <div class="quick-tools">
           <button type="button" class="quick-tool-btn" id="qt-blank">
             <div class="quick-tool-icon">${icons.filePlus(18)}</div>
-            <div class="quick-tool-title">${getLang() === 'hi' ? 'PDF बनाएं / फ़ाइलें जोड़ें' : 'Create PDF / Add Files'}</div>
-            <div class="quick-tool-desc">${getLang() === 'hi' ? 'JPG, PNG, PDF, TXT, CBR या खाली पेज' : 'JPG, PNG, PDF, TXT, CBR or blank'}</div>
+            <div class="quick-tool-title">${hi ? 'PDF बनाएं / फ़ाइलें जोड़ें' : 'Create PDF / Add Files'}</div>
+            <div class="quick-tool-desc">${hi ? 'JPG, PNG, PDF, TXT, स्कैन या खाली पेज' : 'JPG, PNG, PDF, TXT, Scan or blank'}</div>
           </button>
           <button type="button" class="quick-tool-btn" id="qt-translate">
             <div class="quick-tool-icon">${icons.languages(18)}</div>
@@ -845,16 +929,10 @@ function syncWorkspace(forceRedraw = false) {
 }
 
 function bindHeaderEvents() {
+  document.getElementById('btn-back-menu')?.addEventListener('click', goToMainMenu);
   document.getElementById('btn-home')?.addEventListener('click', () => {
     if (!state.pages.length) return;
-    if (confirm(getLang() === 'hi' ? 'क्या आप नया डॉक्यूमेंट शुरू करना चाहते हैं?' : 'Start a new document? Unsaved edits will be cleared.')) {
-      resetSources();
-      state.pages = [];
-      state.selectedIds.clear();
-      state.history = [];
-      state.future = [];
-      renderApp();
-    }
+    goToMainMenu();
   });
   document.getElementById('doc-name-input')?.addEventListener('change', (e) => {
     state.docName = e.target.value.trim() || t('defaultDocName');
@@ -875,6 +953,7 @@ function bindHeaderEvents() {
     state.mobileMenuOpen = !state.mobileMenuOpen;
     document.getElementById('mobile-menu-panel')?.classList.toggle('open', state.mobileMenuOpen);
   });
+  document.getElementById('hdr-scan')?.addEventListener('click', openScanner);
   document.getElementById('hdr-translate')?.addEventListener('click', openTranslate);
   document.getElementById('hdr-convert')?.addEventListener('click', () => openConvert());
   document.getElementById('hdr-merge')?.addEventListener('click', openMerge);
@@ -882,6 +961,8 @@ function bindHeaderEvents() {
   document.getElementById('hdr-resize')?.addEventListener('click', openResize);
   document.getElementById('hdr-install')?.addEventListener('click', triggerInstallApp);
 
+  document.getElementById('mm-home')?.addEventListener('click', () => { closeMobileMenu(); goToMainMenu(); });
+  document.getElementById('mm-scan')?.addEventListener('click', () => { closeMobileMenu(); openScanner(); });
   document.getElementById('mm-translate')?.addEventListener('click', () => { closeMobileMenu(); openTranslate(); });
   document.getElementById('mm-convert')?.addEventListener('click', () => { closeMobileMenu(); openConvert(); });
   document.getElementById('mm-merge')?.addEventListener('click', () => { closeMobileMenu(); openMerge(); });
@@ -920,6 +1001,7 @@ function bindHeaderEvents() {
 }
 
 function bindWelcomeEvents() {
+  document.getElementById('wl-resume')?.addEventListener('click', resumeLastSession);
   const drop = document.getElementById('welcome-drop');
   const openPick = () => {
     const inp = document.getElementById('global-pdf-input');
@@ -929,6 +1011,10 @@ function bindWelcomeEvents() {
   document.getElementById('wl-open')?.addEventListener('click', (e) => {
     e.stopPropagation();
     openPick();
+  });
+  document.getElementById('wl-scan')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openScanner();
   });
   document.getElementById('wl-sample')?.addEventListener('click', (e) => {
     e.stopPropagation();
