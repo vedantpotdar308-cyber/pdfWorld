@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="hi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF वर्ल्ड — हाई-कैपेसिटी PDF एडिटर</title>
+  <meta name="description" content="PDF वर्ल्ड: एक ही PDF में हज़ारों पेज जोड़ें, टेक्स्ट एडिट करें, रिअरेंज करें, कंप्रेस करें, रिसाइज़ करें और मर्ज करें — 100% सुरक्षित और तेज़।" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='4' width='20' height='24' rx='4' fill='%23D93829'/%3E%3Cpath d='M11 12h10M11 16h10M11 20h6' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <div id="app" class="app-shell"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <div id="progress-root"></div>
+  <input id="global-pdf-input" type="file" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp" multiple hidden />
+  <input id="insert-image-input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

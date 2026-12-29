@@ -1,0 +1,19 @@
+{
+  "name": "pdf-world",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "PDF वर्ल्ड — हाई-कैपेसिटी PDF एडिटर (हज़ारों पेज, टेक्स्ट एडिट, रिअरेंज, कंप्रेस, रिसाइज़ और मर्ज)",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173"
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}
