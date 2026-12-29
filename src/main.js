@@ -20,6 +20,7 @@ import {
   showMoveToModal,
 } from './modals.js';
 import { showTranslateModal, showConvertModal } from './extraModals.js';
+import { importFilesAsPageDescriptors } from './fileImporter.js';
 import { uid, clamp, parsePageRange, downloadBytes, escapeHtml } from './utils.js';
 
 // ================= Application State =================
@@ -201,32 +202,31 @@ function updateUndoRedoButtons() {
 
 // ================= File Loading Helpers =================
 async function openFiles(fileList, append = false) {
-  const arr = Array.from(fileList || []).filter(
-    (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf') || f.type.startsWith('image/')
-  );
+  const arr = Array.from(fileList || []);
   if (!arr.length) return;
 
+  const hi = getLang() === 'hi';
   showProgress(t('loadingPdf'), 0, arr.length);
-  const newDescs = [];
-  let firstName = '';
 
   try {
-    for (let i = 0; i < arr.length; i++) {
-      const f = arr[i];
-      if (!firstName) firstName = f.name;
-      if (f.type.startsWith('image/')) {
-        const imgs = await loadImageFileAsPage(f);
-        newDescs.push(...imgs);
-      } else {
-        const bytes = new Uint8Array(await f.arrayBuffer());
-        const loaded = await loadPdfBytes(bytes, f.name, (done, tot) => {
-          showProgress(`${t('loadingPdf')} (${f.name})`, done, tot);
-        });
-        newDescs.push(...loaded.descriptors);
+    const { descriptors: newDescs, skippedFiles, firstName } = await importFilesAsPageDescriptors(
+      arr,
+      { pageSize: 'A4', orientation: 'auto' },
+      (fname, done, tot) => {
+        showProgress(`${t('loadingPdf')} (${fname})`, Math.round(done * 10) / 10, tot);
       }
-      showProgress(t('loadingPdf'), i + 1, arr.length);
-    }
+    );
     hideProgress();
+
+    if (skippedFiles.length) {
+      toast(
+        hi
+          ? `ये फ़ाइलें सपोर्ट नहीं हुईं: ${skippedFiles.join(', ')}`
+          : `Skipped unsupported file(s): ${skippedFiles.join(', ')}`,
+        'error'
+      );
+    }
+    if (!newDescs.length) return;
 
     if (!append || !state.pages.length) {
       state.history = [];
@@ -235,7 +235,7 @@ async function openFiles(fileList, append = false) {
       state.pages = newDescs;
       state.activeIndex = 0;
       state.zoom = calcFitZoom();
-      state.docName = firstName.replace(/\.[^.]+$/, '') + '.pdf';
+      state.docName = (firstName || 'document').replace(/\.[^.]+$/, '') + '.pdf';
       renderApp();
     } else {
       pushHistory();
@@ -245,7 +245,7 @@ async function openFiles(fileList, append = false) {
     }
   } catch (err) {
     hideProgress();
-    toast('Failed to load PDF file', 'error');
+    toast(hi ? 'फ़ाइल लोड नहीं हो सकी।' : 'Failed to load file(s).', 'error');
     console.error(err);
   }
 }
@@ -387,18 +387,23 @@ async function downloadFullPdf() {
 }
 
 // ================= Tool Modal Launchers =================
-function openAddPages(defaultPos = 'after') {
+function openAddPages(defaultPos = 'after', defaultTab = 'files') {
   showAddPagesModal({
     totalPages: state.pages.length,
     activeIndex: state.activeIndex,
     defaultPos: state.pages.length ? defaultPos : 'end',
-    onAdd: (newDescs, insertAt) => {
+    defaultTab,
+    showProgress,
+    hideProgress,
+    toast,
+    onAdd: (newDescs, insertAt, firstName = '') => {
       if (!state.pages.length) {
         state.history = [];
         state.future = [];
         state.pages = newDescs;
         state.activeIndex = 0;
-        state.docName = t('defaultDocName');
+        state.zoom = calcFitZoom();
+        state.docName = firstName ? `${firstName.replace(/\.[^.]+$/, '')}.pdf` : t('defaultDocName');
         state.mode = newDescs.length > 20 ? 'organize' : 'editor';
         toast(t('pagesAddedToast', { n: newDescs.length }), 'ok');
         renderApp();
@@ -620,8 +625,8 @@ function renderWelcome() {
         <div class="quick-tools">
           <button type="button" class="quick-tool-btn" id="qt-blank">
             <div class="quick-tool-icon">${icons.filePlus(18)}</div>
-            <div class="quick-tool-title">${t('createBlank')}</div>
-            <div class="quick-tool-desc">${getLang() === 'hi' ? '1 – 5,000+ खाली, लाइन, ग्रिड पेज' : '1 – 5,000+ blank, ruled, grid pages'}</div>
+            <div class="quick-tool-title">${getLang() === 'hi' ? 'PDF बनाएं / फ़ाइलें जोड़ें' : 'Create PDF / Add Files'}</div>
+            <div class="quick-tool-desc">${getLang() === 'hi' ? 'JPG, PNG, PDF, TXT, CBR या खाली पेज' : 'JPG, PNG, PDF, TXT, CBR or blank'}</div>
           </button>
           <button type="button" class="quick-tool-btn" id="qt-translate">
             <div class="quick-tool-icon">${icons.languages(18)}</div>
@@ -682,10 +687,10 @@ function renderEditorView() {
           <div class="sidebar-jump">
             <input type="number" id="sb-jump" min="1" max="${state.pages.length}" value="${state.activeIndex + 1}" title="${t('jumpPlaceholder')}" />
             <span id="sb-total">/ ${state.pages.length}</span>
-            <button type="button" class="btn btn-icon btn-ghost" style="margin-left:auto;" id="sb-add-pdf" title="${t('addPdf')}">${icons.files(15)}</button>
+            <button type="button" class="btn btn-icon btn-ghost" style="margin-left:auto;" id="sb-add-pdf" title="${getLang() === 'hi' ? 'फ़ाइलें जोड़ें (JPG, PDF, TXT...)' : 'Add Files (JPG, PDF, TXT...)'}">${icons.files(15)}</button>
           </div>
           <div class="sidebar-add-row">
-            <button type="button" class="btn btn-sm btn-secondary" id="sb-add-page">${icons.plus(14)} ${t('addPage')}</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="sb-add-page">${icons.plus(14)} ${getLang() === 'hi' ? 'पेज / फ़ाइल' : 'Page / File'}</button>
           </div>
         </div>
         <div class="sidebar-scroll" id="sb-scroll"></div>
@@ -758,7 +763,7 @@ function renderOrganizeView() {
 
         <div class="org-group">
           <button type="button" class="btn btn-sm btn-secondary" id="org-add-pages">${icons.plus(14)} ${t('bulkAdd')}</button>
-          <button type="button" class="btn btn-sm btn-secondary" id="org-add-pdf">${icons.files(14)} ${t('addPdf')}</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="org-add-pdf">${icons.files(14)} ${getLang() === 'hi' ? 'फ़ाइलें जोड़ें' : 'Add Files'}</button>
           <div class="tool-sep"></div>
           <button type="button" class="btn btn-sm btn-subtle" id="org-move" ${selCount ? '' : 'disabled'}>${icons.move(14)} ${t('moveTo')}</button>
           <button type="button" class="btn btn-icon btn-subtle" id="org-rot-l" title="${t('rotateLeft')}" ${selCount ? '' : 'disabled'}>${icons.rotateCcw(14)}</button>

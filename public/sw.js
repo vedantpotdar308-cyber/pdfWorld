@@ -1,5 +1,5 @@
 // PDF World Service Worker — offline shell caching & Chrome installability
-const CACHE_NAME = 'pdf-world-v1';
+const CACHE_NAME = 'pdf-world-v2';
 const CORE_ASSETS = [
   './',
   './index.html',

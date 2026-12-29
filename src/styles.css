@@ -2132,3 +2132,42 @@ button:disabled {
     display: none;
   }
 }
+
+/* Format badges for non-image items in Add Local Files queue */
+.file-kind-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-secondary);
+}
+.file-kind-badge.kind-pdf {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.file-kind-badge.kind-text {
+  background: var(--info-soft);
+  border-color: rgba(29, 78, 216, 0.25);
+  color: var(--info);
+}
+.file-kind-badge.kind-comic {
+  background: var(--warn-soft);
+  border-color: rgba(180, 83, 9, 0.25);
+  color: var(--warn);
+}
+.file-kind-badge.kind-unknown {
+  background: #fef2f2;
+  border-color: rgba(220, 38, 38, 0.25);
+  color: #dc2626;
+}
+

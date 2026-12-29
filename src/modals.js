@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
 import { icons } from './icons.js';
 import {
   PAGE_SIZES,
@@ -17,6 +17,12 @@ import {
   exportDocument,
   loadPdfBytes,
 } from './pdfEngine.js';
+import {
+  BROWSE_ACCEPT,
+  detectFileKind,
+  getFileBadge,
+  importFilesAsPageDescriptors,
+} from './fileImporter.js';
 import { PDFDocument } from 'pdf-lib';
 
 function openModalShell(title, subtitle, bodyHtml, footerHtml, extraClass = '') {
@@ -52,23 +58,27 @@ function openModalShell(title, subtitle, bodyHtml, footerHtml, extraClass = '') 
 }
 
 /**
- * 1. Add / Bulk Add Pages Modal (supports 1 to 5,000 pages in one click!)
+ * 1. Add Local Files (JPG, PNG, PDF, TXT, CBR, CBZ, etc.) OR Bulk Blank Pages Modal
  */
-export function showAddPagesModal({ totalPages, activeIndex, defaultPos = 'after', onAdd }) {
-  const body = `
-    <div class="field">
-      <label>${t('pageCountLabel')}</label>
-      <div class="chip-row" style="margin-bottom:6px;">
-        ${[1, 5, 10, 50, 100, 500, 1000]
-          .map((n) => `<button type="button" class="chip${n === 1 ? ' active' : ''}" data-count="${n}">${n}</button>`)
-          .join('')}
-      </div>
-      <input type="number" class="input mono" id="ap-count" min="1" max="5000" value="1" />
-    </div>
+export function showAddPagesModal({
+  totalPages,
+  activeIndex,
+  defaultPos = 'after',
+  defaultTab = 'files',
+  showProgress,
+  hideProgress,
+  toast,
+  onAdd,
+}) {
+  const hi = getLang() === 'hi';
+  let activeTab = defaultTab; // 'files' | 'blank'
+  const fileQueue = []; // { file, kind, badge, previewUrl }
+
+  const positionSelectHtml = (idPrefix) => `
     <div class="field-row">
       <div class="field">
         <label>${t('positionLabel')}</label>
-        <select class="select" id="ap-pos">
+        <select class="select" id="${idPrefix}-pos">
           <option value="end"${defaultPos === 'end' ? ' selected' : ''}>${t('posEnd')} (${totalPages})</option>
           <option value="start"${defaultPos === 'start' ? ' selected' : ''}>${t('posStart')} (1)</option>
           ${totalPages > 0 ? `<option value="before"${defaultPos === 'before' ? ' selected' : ''}>${t('posBefore')} (#${activeIndex + 1})</option>` : ''}
@@ -76,60 +86,265 @@ export function showAddPagesModal({ totalPages, activeIndex, defaultPos = 'after
           <option value="custom">${t('posCustom')}</option>
         </select>
       </div>
-      <div class="field" id="ap-custom-wrap" style="display:none;">
+      <div class="field" id="${idPrefix}-custom-wrap" style="display:none;">
         <label>Page #</label>
-        <input type="number" class="input mono" id="ap-custom-pos" min="1" max="${totalPages + 1}" value="${totalPages + 1}" />
-      </div>
-      <div class="field">
-        <label>${t('templateLabel')}</label>
-        <select class="select" id="ap-tpl">
-          <option value="blank">${t('tplBlank')}</option>
-          <option value="ruled">${t('tplRuled')}</option>
-          <option value="grid">${t('tplGrid')}</option>
-          <option value="dot">${t('tplDot')}</option>
-        </select>
+        <input type="number" class="input mono" id="${idPrefix}-custom-pos" min="1" max="${totalPages + 1}" value="${totalPages + 1}" />
       </div>
     </div>
-    <div class="field-row">
-      <div class="field">
-        <label>${t('presetLabel')}</label>
-        <select class="select" id="ap-size">
-          ${Object.entries(PAGE_SIZES)
-            .filter(([k]) => k !== 'Custom')
-            .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
-            .join('')}
-        </select>
-      </div>
-      <div class="field">
-        <label>${t('orientationLabel')}</label>
-        <select class="select" id="ap-orient">
-          <option value="portrait">${t('portrait')}</option>
-          <option value="landscape">${t('landscape')}</option>
-        </select>
-      </div>
-    </div>
-    <div class="field">
-      <label>${t('bgColorLabel')}</label>
-      <div class="chip-row" style="align-items:center;">
-        ${['#FFFFFF', '#FFFBEB', '#F8FAFC', '#F0FDF4', '#FEF2F2']
-          .map(
-            (c, i) =>
-              `<button type="button" class="chip${i === 0 ? ' active' : ''}" data-bg="${c}" style="background:${c};width:34px;padding:0;border-color:var(--border-strong);"></button>`
-          )
-          .join('')}
-        <input type="color" id="ap-bg" value="#FFFFFF" style="width:36px;height:30px;border:none;background:none;cursor:pointer;" />
-      </div>
-    </div>
-  `;
-  const footer = `
-    <button type="button" class="btn btn-secondary" id="ap-cancel">${t('cancel')}</button>
-    <button type="button" class="btn btn-primary" id="ap-submit">${icons.plus(16)} ${t('addBtn')}</button>
   `;
 
-  const { modal, close } = openModalShell(t('addPagesTitle'), '', body, footer);
+  const body = `
+    <div class="mode-switch" style="width:100%;" role="tablist">
+      <button type="button" class="mode-tab${activeTab === 'files' ? ' active' : ''}" data-ap-tab="files" style="flex:1;justify-content:center;" role="tab">
+        ${icons.upload(15)}<span>${hi ? 'फ़ाइलें जोड़ें (JPG, PDF...)' : 'Add Local Files'}</span>
+      </button>
+      <button type="button" class="mode-tab${activeTab === 'blank' ? ' active' : ''}" data-ap-tab="blank" style="flex:1;justify-content:center;" role="tab">
+        ${icons.filePlus(15)}<span>${hi ? 'खाली / बल्क पेज' : 'Blank / Bulk Pages'}</span>
+      </button>
+    </div>
+
+    <div id="ap-panel-files" style="display:${activeTab === 'files' ? 'flex' : 'none'};flex-direction:column;gap:14px;">
+      <div class="merge-drop" id="ap-file-drop">
+        <div style="color:var(--accent);margin-bottom:4px;">${icons.upload(24)}</div>
+        <div style="font-weight:600;font-size:14px;">${hi ? 'कंप्यूटर / फ़ोन से फ़ाइलें ब्राउज़ करें' : 'Browse local files from your device'}</div>
+        <div style="font-size:12px;color:var(--ink-muted);margin-top:3px;">
+          ${hi ? 'PDF, JPG, PNG, WebP, GIF, SVG, TXT, MD, CSV, CBR, CBZ — कई फ़ाइलें एक साथ चुनें' : 'PDF, JPG, PNG, WebP, GIF, SVG, TXT, MD, CSV, CBR, CBZ — multi-select supported'}
+        </div>
+        <div style="margin-top:10px;">
+          <button type="button" class="btn btn-sm btn-secondary" id="ap-browse-btn">${icons.files(14)} ${hi ? 'फ़ाइलें चुनें (Browse)' : 'Browse Files'}</button>
+        </div>
+        <input type="file" id="ap-file-input" accept="${BROWSE_ACCEPT}" multiple hidden />
+      </div>
+
+      <div class="img-queue-list" id="ap-file-list"></div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>${t('presetLabel')}</label>
+          <select class="select" id="apf-size">
+            <option value="A4" selected>A4 (210 × 297 mm)</option>
+            <option value="fit">${hi ? 'इमेज के बराबर (Fit Image)' : 'Match Image Size'}</option>
+            <option value="Letter">Letter (8.5 × 11 in)</option>
+            <option value="Legal">Legal (8.5 × 14 in)</option>
+            <option value="A3">A3 (297 × 420 mm)</option>
+            <option value="A5">A5 (148 × 210 mm)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>${t('orientationLabel')}</label>
+          <select class="select" id="apf-orient">
+            <option value="auto" selected>${t('auto')}</option>
+            <option value="portrait">${t('portrait')}</option>
+            <option value="landscape">${t('landscape')}</option>
+          </select>
+        </div>
+      </div>
+
+      ${positionSelectHtml('apf')}
+    </div>
+
+    <div id="ap-panel-blank" style="display:${activeTab === 'blank' ? 'flex' : 'none'};flex-direction:column;gap:14px;">
+      <div class="field">
+        <label>${t('pageCountLabel')}</label>
+        <div class="chip-row" style="margin-bottom:6px;">
+          ${[1, 5, 10, 50, 100, 500, 1000]
+            .map((n) => `<button type="button" class="chip${n === 1 ? ' active' : ''}" data-count="${n}">${n}</button>`)
+            .join('')}
+        </div>
+        <input type="number" class="input mono" id="ap-count" min="1" max="5000" value="1" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>${t('templateLabel')}</label>
+          <select class="select" id="ap-tpl">
+            <option value="blank">${t('tplBlank')}</option>
+            <option value="ruled">${t('tplRuled')}</option>
+            <option value="grid">${t('tplGrid')}</option>
+            <option value="dot">${t('tplDot')}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>${t('presetLabel')}</label>
+          <select class="select" id="ap-size">
+            ${Object.entries(PAGE_SIZES)
+              .filter(([k]) => k !== 'Custom')
+              .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
+              .join('')}
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>${t('orientationLabel')}</label>
+          <select class="select" id="ap-orient">
+            <option value="portrait">${t('portrait')}</option>
+            <option value="landscape">${t('landscape')}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>${t('bgColorLabel')}</label>
+          <div class="chip-row" style="align-items:center;">
+            ${['#FFFFFF', '#FFFBEB', '#F8FAFC', '#F0FDF4', '#FEF2F2']
+              .map(
+                (c, i) =>
+                  `<button type="button" class="chip${i === 0 ? ' active' : ''}" data-bg="${c}" style="background:${c};width:30px;padding:0;border-color:var(--border-strong);"></button>`
+              )
+              .join('')}
+            <input type="color" id="ap-bg" value="#FFFFFF" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" />
+          </div>
+        </div>
+      </div>
+      ${positionSelectHtml('ap')}
+    </div>
+  `;
+
+  const footer = `
+    <button type="button" class="btn btn-secondary" id="ap-cancel">${t('cancel')}</button>
+    <button type="button" class="btn btn-primary" id="ap-submit">${icons.plus(16)} <span id="ap-submit-lbl">${hi ? 'PDF में जोड़ें' : 'Add to PDF'}</span></button>
+  `;
+
+  const modalTitle = hi ? 'PDF बनाएं / फ़ाइलें व पेज जोड़ें' : 'Create PDF / Add Files or Pages';
+  const { modal, close } = openModalShell(modalTitle, '', body, footer, 'modal-lg');
+
+  const cleanupPreviews = () => {
+    for (const item of fileQueue) {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    }
+  };
+  const safeClose = () => {
+    cleanupPreviews();
+    close();
+  };
+
+  const panelFiles = modal.querySelector('#ap-panel-files');
+  const panelBlank = modal.querySelector('#ap-panel-blank');
+  const submitLbl = modal.querySelector('#ap-submit-lbl');
+
+  const syncSubmitLabel = () => {
+    if (activeTab === 'files') {
+      submitLbl.textContent = fileQueue.length
+        ? (hi ? `${fileQueue.length} फ़ाइल जोड़ें` : `Add ${fileQueue.length} File(s)`)
+        : (hi ? 'PDF में जोड़ें' : 'Add to PDF');
+    } else {
+      submitLbl.textContent = t('addBtn');
+    }
+  };
+
+  modal.querySelectorAll('[data-ap-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.apTab;
+      modal.querySelectorAll('[data-ap-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+      panelFiles.style.display = activeTab === 'files' ? 'flex' : 'none';
+      panelBlank.style.display = activeTab === 'blank' ? 'flex' : 'none';
+      syncSubmitLabel();
+    });
+  });
+
+  // Wire position custom toggle for both panels
+  ['apf', 'ap'].forEach((prefix) => {
+    const posEl = modal.querySelector(`#${prefix}-pos`);
+    const cw = modal.querySelector(`#${prefix}-custom-wrap`);
+    posEl?.addEventListener('change', () => {
+      cw.style.display = posEl.value === 'custom' ? 'flex' : 'none';
+    });
+  });
+
+  const getInsertAt = (prefix) => {
+    const posVal = modal.querySelector(`#${prefix}-pos`).value;
+    if (posVal === 'start') return 0;
+    if (posVal === 'before') return activeIndex;
+    if (posVal === 'after') return Math.min(totalPages, activeIndex + 1);
+    if (posVal === 'custom') {
+      return clamp((parseInt(modal.querySelector(`#${prefix}-custom-pos`).value, 10) || 1) - 1, 0, totalPages);
+    }
+    return totalPages;
+  };
+
+  // ===== Tab 1: Local File Browser Queue =====
+  const fileDrop = modal.querySelector('#ap-file-drop');
+  const fileInput = modal.querySelector('#ap-file-input');
+  const fileListEl = modal.querySelector('#ap-file-list');
+
+  const renderFileQueue = () => {
+    syncSubmitLabel();
+    if (!fileQueue.length) {
+      fileListEl.innerHTML = '';
+      return;
+    }
+    fileListEl.innerHTML = fileQueue
+      .map(
+        (it, i) => `
+        <div class="img-queue-item">
+          ${it.previewUrl
+            ? `<img class="img-queue-thumb" src="${it.previewUrl}" alt="" />`
+            : `<div class="file-kind-badge kind-${it.kind}">${escapeHtml(it.badge)}</div>`}
+          <div class="merge-item-info">
+            <div class="merge-item-name" title="${escapeHtml(it.file.name)}">${escapeHtml(it.file.name)}</div>
+            <div class="merge-item-meta">${escapeHtml(it.badge)} • ${formatBytes(it.file.size)}</div>
+          </div>
+          <button type="button" class="btn btn-icon btn-ghost" data-fup="${i}" ${i === 0 ? 'disabled' : ''}>${icons.arrowUp(14)}</button>
+          <button type="button" class="btn btn-icon btn-ghost" data-fdn="${i}" ${i === fileQueue.length - 1 ? 'disabled' : ''}>${icons.arrowDown(14)}</button>
+          <button type="button" class="btn btn-icon btn-danger" data-frm="${i}">${icons.x(14)}</button>
+        </div>`
+      )
+      .join('');
+
+    fileListEl.querySelectorAll('[data-fup]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const i = Number(b.dataset.fup);
+        [fileQueue[i - 1], fileQueue[i]] = [fileQueue[i], fileQueue[i - 1]];
+        renderFileQueue();
+      })
+    );
+    fileListEl.querySelectorAll('[data-fdn]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const i = Number(b.dataset.fdn);
+        [fileQueue[i + 1], fileQueue[i]] = [fileQueue[i], fileQueue[i + 1]];
+        renderFileQueue();
+      })
+    );
+    fileListEl.querySelectorAll('[data-frm]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const i = Number(b.dataset.frm);
+        if (fileQueue[i].previewUrl) URL.revokeObjectURL(fileQueue[i].previewUrl);
+        fileQueue.splice(i, 1);
+        renderFileQueue();
+      })
+    );
+  };
+
+  const addLocalFiles = (files) => {
+    for (const file of Array.from(files || [])) {
+      const kind = detectFileKind(file);
+      const badge = getFileBadge(kind, file.name);
+      const previewUrl = kind === 'image' ? URL.createObjectURL(file) : null;
+      fileQueue.push({ file, kind, badge, previewUrl });
+    }
+    renderFileQueue();
+  };
+
+  modal.querySelector('#ap-browse-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    fileInput.click();
+  });
+  fileDrop.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    addLocalFiles(fileInput.files);
+    fileInput.value = '';
+  });
+  fileDrop.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    fileDrop.classList.add('dragover');
+  });
+  fileDrop.addEventListener('dragleave', () => fileDrop.classList.remove('dragover'));
+  fileDrop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    fileDrop.classList.remove('dragover');
+    addLocalFiles(e.dataTransfer.files);
+  });
+
+  // ===== Tab 2: Blank / Bulk Pages =====
   const countEl = modal.querySelector('#ap-count');
-  const posEl = modal.querySelector('#ap-pos');
-  const customWrap = modal.querySelector('#ap-custom-wrap');
   const bgEl = modal.querySelector('#ap-bg');
 
   modal.querySelectorAll('[data-count]').forEach((btn) => {
@@ -144,9 +359,6 @@ export function showAddPagesModal({ totalPages, activeIndex, defaultPos = 'after
       b.classList.toggle('active', b.dataset.count === countEl.value);
     });
   });
-  posEl.addEventListener('change', () => {
-    customWrap.style.display = posEl.value === 'custom' ? 'flex' : 'none';
-  });
   modal.querySelectorAll('[data-bg]').forEach((btn) => {
     btn.addEventListener('click', () => {
       modal.querySelectorAll('[data-bg]').forEach((b) => b.classList.remove('active'));
@@ -154,8 +366,52 @@ export function showAddPagesModal({ totalPages, activeIndex, defaultPos = 'after
       bgEl.value = btn.dataset.bg;
     });
   });
-  modal.querySelector('#ap-cancel').addEventListener('click', close);
-  modal.querySelector('#ap-submit').addEventListener('click', () => {
+
+  modal.querySelector('#ap-cancel').addEventListener('click', safeClose);
+  modal.querySelector('#modal-close-x')?.addEventListener('click', cleanupPreviews);
+
+  modal.querySelector('#ap-submit').addEventListener('click', async () => {
+    if (activeTab === 'files') {
+      if (!fileQueue.length) {
+        fileInput.click();
+        return;
+      }
+      const pageSize = modal.querySelector('#apf-size').value;
+      const orientation = modal.querySelector('#apf-orient').value;
+      const insertAt = getInsertAt('apf');
+
+      showProgress?.(hi ? 'फ़ाइलें PDF में जोड़ी जा रही हैं...' : 'Adding files to PDF...', 0, fileQueue.length);
+      try {
+        const result = await importFilesAsPageDescriptors(
+          fileQueue.map((q) => q.file),
+          { pageSize, orientation },
+          (fname, done, tot) => {
+            showProgress?.(`${hi ? 'जोड़ रहे हैं' : 'Adding'}: ${fname}`, Math.round(done * 10) / 10, tot);
+          }
+        );
+        hideProgress?.();
+
+        if (result.skippedFiles.length) {
+          toast?.(
+            hi
+              ? `ये फ़ाइलें सपोर्ट नहीं हुईं: ${result.skippedFiles.join(', ')}`
+              : `Skipped unsupported file(s): ${result.skippedFiles.join(', ')}`,
+            'error'
+          );
+        }
+        if (!result.descriptors.length) return;
+
+        onAdd(result.descriptors, insertAt, result.firstName);
+        safeClose();
+      } catch (err) {
+        hideProgress?.();
+        console.error(err);
+        toast?.(hi ? 'फ़ाइलें जोड़ने में त्रुटि आई।' : 'Failed to add files.', 'error');
+      }
+      return;
+    }
+
+    // Blank / Bulk pages
     const count = clamp(parseInt(countEl.value, 10) || 1, 1, 5000);
     const sizeKey = modal.querySelector('#ap-size').value;
     const orient = modal.querySelector('#ap-orient').value;
@@ -164,22 +420,17 @@ export function showAddPagesModal({ totalPages, activeIndex, defaultPos = 'after
     const h = orient === 'landscape' ? Math.min(base.w, base.h) : Math.max(base.w, base.h);
     const template = modal.querySelector('#ap-tpl').value;
     const bgColor = bgEl.value || '#FFFFFF';
-
-    let insertAt = totalPages;
-    if (posEl.value === 'start') insertAt = 0;
-    else if (posEl.value === 'before') insertAt = activeIndex;
-    else if (posEl.value === 'after') insertAt = Math.min(totalPages, activeIndex + 1);
-    else if (posEl.value === 'custom') {
-      insertAt = clamp((parseInt(modal.querySelector('#ap-custom-pos').value, 10) || 1) - 1, 0, totalPages);
-    }
+    const insertAt = getInsertAt('ap');
 
     const newDescs = [];
     for (let i = 0; i < count; i++) {
       newDescs.push(createBlankDescriptor({ width: w, height: h, template, bgColor }));
     }
-    onAdd(newDescs, insertAt);
-    close();
+    onAdd(newDescs, insertAt, '');
+    safeClose();
   });
+
+  syncSubmitLabel();
 }
 
 /**
