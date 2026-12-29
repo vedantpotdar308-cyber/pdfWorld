@@ -2,8 +2,8 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, StandardFonts, rgb, degrees, LineCapStyle } from 'pdf-lib';
 import { uid, hexToRgbNorm, isWinAnsiSafe, yieldToUI, parsePageRange, PAGE_SIZES } from './utils.js';
 
-// Configure local bundled worker from public/ (serves 200 OK in both dev & production with zero 403)
-pdfjsLib.GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}pdf.worker.min.mjs`;
+// Resolve worker relative to the page URL (works on localhost AND GitHub Pages /pdfWorld/)
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', document.baseURI).href;
 
 // Store loaded source PDFs in memory keyed by sourceId
 // Each source: { id, name, bytes, size, pageCount, pdfJsDoc, pdfLibDoc }
